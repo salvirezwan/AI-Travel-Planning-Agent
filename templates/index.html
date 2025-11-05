@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Travel Planner</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@1/css/pico.min.css">
+    <style>
+        body { padding: 20px; }
+        #container { max-width: 800px; margin: 0 auto; }
+        #chat-history { height: 500px; overflow-y: auto; border: 1px solid #ccc; padding: 20px; margin-bottom: 20px; border-radius: 8px; background: #f9f9f9; }
+        .message { margin-bottom: 15px; padding: 10px 15px; border-radius: 8px; max-width: 80%; }
+        .user-msg { background: #007bff; color: white; margin-left: auto; }
+        .ai-msg { background: #e9ecef; color: #333; margin-right: auto; white-space: pre-wrap; }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <h2>✈️ Live AI Travel Planner</h2>
+        <div id="chat-history"></div>
+        
+        <div class="grid">
+            <input type="text" id="query-input" placeholder="E.g., Book a flight to Dubai for next Friday..." />
+            <button id="submit-btn" style="width: auto;">Send</button>
+        </div>
+    </div>
+
+    <script>
+        // --- MODERN STREAMING JAVASCRIPT ---
+        const chatHistory = document.getElementById('chat-history');
+        const queryInput = document.getElementById('query-input');
+        const submitBtn = document.getElementById('submit-btn');
+
+        function appendMessage(text, isUser) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = 'message ' + (isUser ? 'user-msg' : 'ai-msg');
+            msgDiv.innerHTML = text; // Using innerHTML to support basic formatting like <b>
+            chatHistory.appendChild(msgDiv);
+            chatHistory.scrollTop = chatHistory.scrollHeight;
+            return msgDiv; // Return reference so we can update it later if needed
+        }
+
+        submitBtn.addEventListener('click', async () => {
+            const query = queryInput.value.trim();
+            if (!query) return;
+
+            // 1. Show User Message
+            appendMessage(query, true);
+            queryInput.value = '';
+            submitBtn.disabled = true;
+
+            // 2. Create a placeholder for the AI response that we will fill gradually
+            const aiMsgDiv = appendMessage("Thinking...", false);
+
+            try {
+                // 3. Start the stream request
+                const response = await fetch('/api/stream', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ query })
+                });
+
+                // 4. Set up the reader
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                aiMsgDiv.innerHTML = ''; // Clear "Thinking..."
+
+                // 5. Read the loop
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    // Decode the raw bytes into text
+                    const chunk = decoder.decode(value);
+                    // Append this tiny chunk to the current message immediately
+                    aiMsgDiv.innerHTML += chunk;
+                    // Auto-scroll to bottom
+                    chatHistory.scrollTop = chatHistory.scrollHeight;
+                }
+
+            } catch (err) {
+                aiMsgDiv.innerHTML += "\n[Error: Connection failed]";
+            } finally {
+                submitBtn.disabled = false;
+            }
+        });
+
+        // Allow pressing Enter to submit
+        queryInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') submitBtn.click();
+        });
+    </script>
+</body>
+</html>
